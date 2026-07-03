@@ -1,3 +1,4 @@
+mod_prefix = "__belt-balancer-3__"
 require("prototypes.entity")
 require("prototypes.item")
 require("prototypes.recipe")
