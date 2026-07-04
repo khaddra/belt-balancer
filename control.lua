@@ -229,4 +229,6 @@ script.on_event(defines.events.on_tick, function()
     end
 
     storage.next_belt_check, _ = next(storage.belts, unit_number)
+
+    printbalprof()
 end)

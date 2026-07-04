@@ -183,75 +183,75 @@ function balancer_functions.recalculate_nth_tick(balancer_index)
     end
 end
 
+balprof = helpers.create_profiler(true)
+balcalls = 0
+avgprof = helpers.create_profiler(true)
+function printbalprof()
+   helpers.write_file("profile.log", {"", balcalls, " calls, ", balprof, "\n"}, true)
+   avgprof.add(balprof)
+   for _, profiler in pairs{balprof} do
+      profiler.reset()
+      profiler.stop()
+   end
+   if game.tick % 100 == 0 then
+      avgprof.divide(100)
+      localised_print(avgprof)
+      avgprof.reset()
+      avgprof.stop()
+   end
+   balcalls = 0
+end
+
 function balancer_functions.run(balancer_index)
-    local balancer = storage.balancer[balancer_index]
-    local output_lane_count = table_size(balancer.output_lanes)
-    if output_lane_count == 0 then
-	    return
-    end
-    local next_lane_count = table_size(balancer.input_lanes)
-    if next_lane_count == 0 then
-	    return
-    end
+   balprof.restart()
+   balcalls = balcalls + 1;
+   local balancer = storage.balancer[balancer_index]
+   local output_lane_count = table_size(balancer.output_lanes)
+   if output_lane_count == 0 then
+      balprof.stop()
+      return
+   end
+   local next_lane_count = table_size(balancer.input_lanes)
+   if next_lane_count == 0 then
+      balprof.stop()
+      return
+   end
 
-    -- get how many items are needed per lane
-    local buffer_count = #balancer.buffer
-    local gather_amount = (output_lane_count * 2) - buffer_count
+   local last_ink = balancer.last_ink
+   local last_outk = balancer.last_outk
+   local next_inputs = balancer.input_lanes
+   local outputs = balancer.output_lanes
+   local trials = 4*table_size(next_inputs)
+   local outputs = balancer.output_lanes
+   local ink, inlane = next(next_inputs, last_ink)
+   local outk, outlane = last_outk, outputs[last_outk]
+   local final_outk = outk
+   repeat
+      if ink and inlane and inlane.valid and #inlane > 0 then
+	 local item = inlane[1]
+	 repeat
+	    outk, outlane = next(outputs, outk)
+	 until outk == final_outk or (outlane and outlane.valid and outlane.insert_at_back(item))
+	 if outk == final_outk then
+	    if outlane and outlane.valid and outlane.insert_at_back(item) then
+	       inlane.remove_item(item)
+	       last_outk = outk
+	       last_ink = ink
+	    end
+	    break
+	 end
+	 inlane.remove_item(item)
+	 last_outk = outk
+	 last_ink = ink
+      end
+      ink, inlane = next(next_inputs, ink)
+      trials = trials - 1
+   until trials == 0
 
-    local next_lanes = balancer.input_lanes
+   balancer.last_ink = last_ink
+   balancer.last_outk = last_outk
 
-    -- INPUT
-    while gather_amount > 0 and next_lane_count > 0 do
-        local current_lanes = next_lanes
-        next_lanes = {}
-        next_lane_count = 0
-        for _, lane in pairs(current_lanes) do
-            if lane and lane.valid and #lane > 0 then
-                -- remove item from lane and add to buffer
-                local item = lane[1]
-                buffer_count = buffer_count + 1
-                balancer.buffer[buffer_count] = stablize_item_stack(item)
-                lane.remove_item(item)
-                gather_amount = gather_amount - 1
-
-                if #lane > 0 then
-                    next_lane_count = next_lane_count + 1
-                    next_lanes[next_lane_count] = lane
-                end
-            end
-        end
-    end
-
-    if buffer_count == 0 then
-	    return
-    end
-    
-    -- OUTPUT
-    local starting_index = balancer.next_output
-    local lane_index, lane
-    local input = balancer.buffer[1]
-    if not starting_index then -- if we don't have a place to start, then we start at the beginning
-	    lane_index, lane = next(balancer.output_lanes)
-    else
-        lane_index = starting_index
-        lane = balancer.output_lanes[starting_index]
-    end
-
-    local function try_insert_and_next()
-        if lane and lane.valid and lane.insert_at_back(input, input.count) then
-            table.remove(balancer.buffer, 1)
-            input = balancer.buffer[1]
-            lane_index, lane = next(balancer.output_lanes, lane_index)
-            balancer.next_output = lane_index
-        else
-            lane_index, lane = next(balancer.output_lanes, lane_index)
-        end
-    end
-
-    try_insert_and_next()
-    while lane_index ~= starting_index and next(balancer.buffer) ~= nil do
-	try_insert_and_next()
-    end
+   balprof.stop()
 end
 
 ---check if this balancer still needs to be tracked, if not, remove it from storage stack!
