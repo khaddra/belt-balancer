@@ -184,12 +184,14 @@ function balancer_functions.recalculate_nth_tick(balancer_index)
 end
 
 balprof = helpers.create_profiler(true)
+loopprof = helpers.create_profiler(true)
+nullprof = helpers.create_profiler(true)
 balcalls = 0
 avgprof = helpers.create_profiler(true)
 function printbalprof()
-   helpers.write_file("profile.log", {"", balcalls, " calls, ", balprof, "\n"}, true)
+   helpers.write_file("profile.log", {"", "t", game.tick, "\t", balcalls, " calls, ", balprof, " ", loopprof, " ", nullprof, "\n"}, true)
    avgprof.add(balprof)
-   for _, profiler in pairs{balprof} do
+   for _, profiler in pairs{balprof, loopprof, nullprof} do
       profiler.reset()
       profiler.stop()
    end
@@ -219,33 +221,34 @@ function balancer_functions.run(balancer_index)
 
    local last_ink = balancer.last_ink
    local last_outk = balancer.last_outk
-   local next_inputs = balancer.input_lanes
+   local inputs = balancer.input_lanes
    local outputs = balancer.output_lanes
-   local trials = 4*table_size(next_inputs)
-   local outputs = balancer.output_lanes
-   local ink, inlane = next(next_inputs, last_ink)
+   local trials = 4
+   local ink, inlane = next(inputs, last_ink)
    local outk, outlane = last_outk, outputs[last_outk]
    local final_outk = outk
+   local final_ink = ink
+   local cromulent = false
    repeat
-      if ink and inlane and inlane.valid and #inlane > 0 then
+      if inlane and #inlane > 0 then
 	 local item = inlane[1]
 	 repeat
 	    outk, outlane = next(outputs, outk)
-	 until outk == final_outk or (outlane and outlane.valid and outlane.insert_at_back(item))
-	 if outk == final_outk then
-	    if outlane and outlane.valid and outlane.insert_at_back(item) then
-	       inlane.remove_item(item)
-	       last_outk = outk
-	       last_ink = ink
-	    end
-	    break
-	 end
+	 until outk == final_outk or (outlane and outlane.insert_at_back(item))
+	 if outk == final_outk and not (outlane and outlane.insert_at_back(item)) then break end
 	 inlane.remove_item(item)
 	 last_outk = outk
 	 last_ink = ink
+	 cromulent = true
+	 if outk == final_outk then break end
       end
-      ink, inlane = next(next_inputs, ink)
-      trials = trials - 1
+
+      ink, inlane = next(inputs, ink)
+      if ink == final_ink then
+	 trials = trials - 1
+	 if not cromulent then break end
+	 cromulent = false
+      end
    until trials == 0
 
    balancer.last_ink = last_ink
