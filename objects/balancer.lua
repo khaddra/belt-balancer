@@ -228,6 +228,25 @@ function balancer_functions.run(balancer_index)
    local outk, outlane = last_outk, outputs[last_outk]
    local final_outk = outk
    local final_ink = ink
+
+   -- this is just to deal with left-over buffers
+   local buffer = balancer.buffer
+   if buffer then
+      while #buffer > 0 do
+	 local item = buffer[#buffer]
+	 repeat
+	    outk, outlane = next(outputs, outk)
+	 until outk == final_outk or (outlane and outlane.insert_at_back(item))
+	 if outk == final_outk and not (outlane and outlane.insert_at_back(item)) then break end
+	 buffer[#buffer] = nil
+	 last_outk = outk
+	 if outk == final_outk then break end
+      end
+      if #buffer == 0 then
+	 balancer.buffer = nil
+      end
+   end
+
    local cromulent = false
    repeat
       if inlane and #inlane > 0 then
