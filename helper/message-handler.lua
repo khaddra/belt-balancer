@@ -30,7 +30,7 @@ end
 
 function on_tick(e)
     for _, balancer_id in pairs(storage.events[e.nth_tick]) do
-        balancer_functions.run(balancer_id)
+        balancer_functions.run(storage.balancer[balancer_id])
     end
 end
 

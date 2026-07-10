@@ -60,8 +60,14 @@ function balancer_functions.merge(balancer_index, balancer_index2)
         balancer.output_lanes[k] = v
     end
 
-    for _, item in pairs(balancer2.buffer) do
-        table.insert(balancer.buffer, item)
+    if balancer2.buffer then
+       if balancer.buffer then
+	  for _, item in pairs(balancer2.buffer) do
+	     table.insert(balancer.buffer, item)
+	  end
+       else
+	  balancer.buffer = balancer2.buffer
+       end
     end
 
     -- remove merged balancer from the storage stack
@@ -187,37 +193,40 @@ balprof = helpers.create_profiler(true)
 loopprof = helpers.create_profiler(true)
 nullprof = helpers.create_profiler(true)
 balcalls = 0
+encountered = 0
+taken = 0
 avgprof = helpers.create_profiler(true)
 function printbalprof()
-   helpers.write_file("profile.log", {"", "t", game.tick, "\t", balcalls, " calls, ", balprof, " ", loopprof, " ", nullprof, "\n"}, true)
+   --helpers.write_file("profile.log", {"", "t", game.tick, "\t", balcalls, " calls, ", balprof, " ", loopprof, " ", nullprof, "\n"}, true)
    avgprof.add(balprof)
+   if game.tick % 48 == 1 then
+      avgprof.divide(48)
+      --localised_print(avgprof)
+      --localised_print(balprof)
+      avgprof.reset()
+      avgprof.stop()
+      --localised_print{"", taken, "/", encountered}
+      taken = 0
+      encountered = 0
+   end
    for _, profiler in pairs{balprof, loopprof, nullprof} do
       profiler.reset()
       profiler.stop()
    end
-   if game.tick % 100 == 0 then
-      avgprof.divide(100)
-      localised_print(avgprof)
-      avgprof.reset()
-      avgprof.stop()
-   end
    balcalls = 0
 end
 
-function balancer_functions.run(balancer_index)
-   balprof.restart()
-   balcalls = balcalls + 1;
-   local balancer = storage.balancer[balancer_index]
+function balancer_functions.run(balancer)
    local output_lane_count = table_size(balancer.output_lanes)
    if output_lane_count == 0 then
-      balprof.stop()
       return
    end
    local next_lane_count = table_size(balancer.input_lanes)
    if next_lane_count == 0 then
-      balprof.stop()
       return
    end
+   --balprof.restart()
+   --balcalls = balcalls + 1;
 
    local last_ink = balancer.last_ink
    local last_outk = balancer.last_outk
@@ -251,10 +260,12 @@ function balancer_functions.run(balancer_index)
    repeat
       if inlane and #inlane > 0 then
 	 local item = inlane[1]
+	 --encountered = encountered + 1
 	 repeat
 	    outk, outlane = next(outputs, outk)
 	 until outk == final_outk or (outlane and outlane.insert_at_back(item))
 	 if outk == final_outk and not (outlane and outlane.insert_at_back(item)) then break end
+	 --taken = taken + 1
 	 inlane.remove_item(item)
 	 last_outk = outk
 	 last_ink = ink
@@ -273,7 +284,7 @@ function balancer_functions.run(balancer_index)
    balancer.last_ink = last_ink
    balancer.last_outk = last_outk
 
-   balprof.stop()
+   --balprof.stop()
 end
 
 ---check if this balancer still needs to be tracked, if not, remove it from storage stack!
